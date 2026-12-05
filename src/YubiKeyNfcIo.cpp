@@ -450,6 +450,8 @@ YubiKeyNfcIo::Lock::unlock()
 // YubiKeyNfcIo::Tx
 // ==========================================================================
 
+#define TX_CANCELLED_SLOT onCancelled // Doubles as a string for QMetaObject::invokeMethod
+
 class YubiKeyNfcIo::Tx :
     public YubiKeyIoTx
 {
@@ -465,7 +467,6 @@ public:
     YubiKeyNfcIo* nfcIo() const;
     void activate();
     void deactivate(bool aMayDelete = true);
-    void cancelled();
     void failed();
     void finished(Result, QByteArray);
     void emitQueuedIoSignals();
@@ -474,6 +475,9 @@ public:
     TxState txState() const  Q_DECL_OVERRIDE;
     void txSetAutoDelete(bool) Q_DECL_OVERRIDE;
     void txCancel() Q_DECL_OVERRIDE;
+
+private Q_SLOTS:
+    void TX_CANCELLED_SLOT();
 
 public:
     GCancellable* iCancel;
@@ -504,7 +508,7 @@ YubiKeyNfcIo::Tx::~Tx()
             io->iPrivate->txDeactivated();
         }
     }
-    g_signal_handler_disconnect(iCancel, iCancelId);
+    g_cancellable_disconnect(iCancel, iCancelId);
     g_cancellable_cancel(iCancel);
     g_object_unref(iCancel);
 }
@@ -568,15 +572,6 @@ YubiKeyNfcIo::Tx::deactivate(
 }
 
 void
-YubiKeyNfcIo::Tx::cancelled()
-{
-    if (iState == TxPending) {
-        iState = TxCancelled;
-        Q_EMIT txCancelled();
-    }
-}
-
-void
 YubiKeyNfcIo::Tx::failed()
 {
     if (iState == TxPending) {
@@ -603,15 +598,28 @@ YubiKeyNfcIo::Tx::emitQueuedIoSignals()
     nfcIo()->iPrivate->emitQueuedSignals();
 }
 
+void
+YubiKeyNfcIo::Tx::TX_CANCELLED_SLOT()
+{
+    if (iState == TxPending) {
+        iState = TxCancelled;
+        Q_EMIT txCancelled();
+    }
+    deactivate();
+    emitQueuedIoSignals();
+}
+
 /* static */
 void
 YubiKeyNfcIo::Tx::cancelHandler(
     GCancellable*,
     Tx* aSelf)
 {
-    aSelf->cancelled();
-    aSelf->deactivate();
-    aSelf->emitQueuedIoSignals();
+    // Cancel handlers are invoked under the cancellable's mutex,
+    // do the actual processing on a fresh stack to avoid deadlocks.
+    // N.B. g_cancellable_disconnect grabs the same mutex.
+    QMetaObject::invokeMethod(aSelf, QT_STRINGIFY(TX_CANCELLED_SLOT),
+        Qt::QueuedConnection);
 }
 
 /* static */
@@ -696,7 +704,7 @@ YubiKeyIoTx*
 YubiKeyNfcIo::ioTransmit(
     const APDU& aApdu)
 {
-    if (iPrivate->iIsoDep) {
+    if (iPrivate->iIsoDep && !g_cancellable_is_cancelled(iPrivate->iCancel)) {
         Tx* tx = new Tx(this);
         NfcIsoDepApdu apdu;
 

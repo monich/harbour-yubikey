@@ -577,7 +577,7 @@ YubiKeyOpQueue::Private::prepare()
 {
     if (iState != QueuePrepare) {
         setState(QueuePrepare);
-        const bool alreadyLocked = (iIo->ioState() == YubiKeyIo::IoLocked);
+        const bool alreadyLocked = (iIo && iIo->ioState() == YubiKeyIo::IoLocked);
         // If not already locked, ioLock() may change the state to IoLocked
         iLock = iIo->ioLock();
         if (alreadyLocked) {
@@ -712,7 +712,7 @@ YubiKeyOpQueue::Private::selectOtp()
 
     resetInternalTx();
     requeueActiveOp();
-    if (setInternalTx(iIo->ioTransmit(CMD_SELECT_OTP))) {
+    if (iIo && setInternalTx(iIo->ioTransmit(CMD_SELECT_OTP))) {
         YubiKeyIoTx* tx = iInternalTx.data();
 
         connect(tx, SIGNAL(txFailed()), SLOT(onGetSerialFailed()));
@@ -734,7 +734,7 @@ YubiKeyOpQueue::Private::onSelectOtpFinished(
         static const YubiKeyIo::APDU CMD_GET_SERIAL("GET_SERIAL", 0x00, 0x01, 0x10);
 
         HDEBUG("SELECT ok");
-        if (setInternalTx(iIo->ioTransmit(CMD_GET_SERIAL))) {
+        if (iIo && setInternalTx(iIo->ioTransmit(CMD_GET_SERIAL))) {
             YubiKeyIoTx* tx = iInternalTx.data();
 
             connect(tx, SIGNAL(txFailed()), SLOT(onGetSerialFailed()));
@@ -791,7 +791,7 @@ YubiKeyOpQueue::Private::selectOath()
 
     resetInternalTx();
     requeueActiveOp();
-    if (setInternalTx(iIo->ioTransmit(CMD_SELECT_OATH))) {
+    if (iIo && setInternalTx(iIo->ioTransmit(CMD_SELECT_OATH))) {
         YubiKeyIoTx* tx = iInternalTx.data();
 
         // SELECT requires special handling upon completion
@@ -881,7 +881,7 @@ YubiKeyOpQueue::Private::validate(
 {
     resetInternalTx();
     requeueActiveOp();
-    if (setInternalTx(iIo->ioTransmit(makeValidateApdu(aAccessKey)))) {
+    if (iIo && setInternalTx(iIo->ioTransmit(makeValidateApdu(aAccessKey)))) {
         YubiKeyIoTx* tx = iInternalTx.data();
 
         connect(tx, SIGNAL(txFailed()), SLOT(onValidateFailed()));

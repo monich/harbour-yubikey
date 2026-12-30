@@ -94,7 +94,7 @@ Dialog {
                         text: qsTrId("yubikey-menu-edit")
                         onClicked: {
                             var token = list.model.getToken(delegate.itemIndex)
-                            pageStack.push("YubiKeyTokenDialog.qml", {
+                            pageStack.push("YubiKeyEditTokenDialog.qml", {
                                 "allowedOrientations": allowedOrientations,
                                 "type": token.type,
                                 "algorithm": token.algorithm,

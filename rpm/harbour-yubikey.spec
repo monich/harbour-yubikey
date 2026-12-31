@@ -1,6 +1,6 @@
 Name:           harbour-yubikey
 Summary:        YubiKey OTP app
-Version:        1.2.5
+Version:        1.2.6
 Release:        1
 License:        BSD
 URL:            https://github.com/monich/harbour-yubikey
@@ -35,7 +35,7 @@ BuildRequires:  pkgconfig(libusb-1.0)
 %endif
 
 %description
-Allows to use Yubikey for storing OTP secrets
+Use Yubikey for storing OTP secrets, USB or NFC.
 
 %if "%{?vendor}" == "chum"
 Categories:

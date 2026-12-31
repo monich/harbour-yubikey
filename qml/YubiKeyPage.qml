@@ -218,7 +218,8 @@ Page {
         pageStack.push(editTokenDialogComponent, props).tokenAccepted.connect(function(dialog) {
             var label = dialog.label
             var op = yubiKey.putToken(dialog.type, dialog.algorithm, label,
-                dialog.secret, dialog.digits, dialog.counter || 0)
+                dialog.secret, dialog.digits, dialog.counter || 0,
+                dialog.requireTouch || dialog.type === YubiKey.TypeHOTP)
 
             // if the destination page has the 'op' property, assume that
             // it's an instance of YubiKeyWaitOpPage
@@ -440,7 +441,8 @@ Page {
                             "label": token.label,
                             "secret": token.secret,
                             "digits": token.digits,
-                            "counter": token.counter
+                            "counter": token.counter,
+                            "requireTouch": token.requireTouch
                         })
                     })
                     page.tokensDetected.connect(_putTokens)
@@ -525,7 +527,8 @@ Page {
                         password: itemPassword
                         steam: model.steam
                         favorite: itemFavorite
-                        expired: model.type === YubiKey.TypeTOTP && !totpTimeLeft
+                        expired: model.type === YubiKey.TypeTOTP && model.totpPeriod !== yubiKey.totpPeriod
+                        requireTouch: model.requireTouch
                         menu: Component {
                             ContextMenu {
                                 id: contextMenu

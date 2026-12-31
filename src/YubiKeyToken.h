@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022-2023 Slava Monich <slava@monich.com>
+ * Copyright (C) 2022-2026 Slava Monich <slava@monich.com>
  * Copyright (C) 2022 Jolla Ltd.
  *
  * You may use this file under the terms of the BSD license as follows:
@@ -68,7 +68,7 @@ public:
     YubiKeyToken();
     YubiKeyToken(const YubiKeyToken&);
     YubiKeyToken(YubiKeyTokenType, YubiKeyAlgorithm, const QString,
-        const QString, const QByteArray, int, int);
+        const QString, const QByteArray, int, int, bool);
     ~YubiKeyToken();
 
     YubiKeyToken& operator = (const YubiKeyToken&);
@@ -85,6 +85,7 @@ public:
     const QByteArray secret() const;
     int digits() const;
     int counter() const;
+    bool requireTouch() const;
 
     Q_REQUIRED_RESULT QVariantMap toVariantMap() const;
     Q_REQUIRED_RESULT YubiKeyToken withType(YubiKeyTokenType) const;
@@ -95,6 +96,7 @@ public:
     Q_REQUIRED_RESULT YubiKeyToken withSecretBase32(const QString) const;
     Q_REQUIRED_RESULT YubiKeyToken withDigits(int) const;
     Q_REQUIRED_RESULT YubiKeyToken withCounter(int) const;
+    Q_REQUIRED_RESULT YubiKeyToken withRequireTouch(bool) const;
 
 private:
     class Private;

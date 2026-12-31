@@ -101,7 +101,8 @@ Dialog {
                                 "label": token.label,
                                 "secret": token.secret,
                                 "digits": token.digits,
-                                "counter": token.counter
+                                "counter": token.counter,
+                                "requireTouch": token.requireTouch
                             }).tokenAccepted.connect(delegate.applyChanges)
                         }
                     }
@@ -114,7 +115,7 @@ Dialog {
                 // Leave issuer as is
                 list.model.setToken(itemIndex, dialog.type, dialog.algorithm,
                     dialog.label, model.issuer, dialog.secret, dialog.digits,
-                    dialog.counter)
+                    dialog.counter, dialog.requireTouch)
             }
         }
 

@@ -22,6 +22,7 @@ Dialog {
     property alias secret: secretField.text
     property alias digits: digitsField.text
     property alias counter: counterField.text
+    property alias requireTouch: requireTouchCheckBox.checked
 
     signal tokenAccepted(var dialog)
 
@@ -176,6 +177,15 @@ Dialog {
                     Component.onCompleted: currentIndex = algorithm - 1
                     onCurrentIndexChanged: algorithm = currentIndex + 1
                 }
+            }
+
+            TextSwitch {
+                id: requireTouchCheckBox
+
+                //: Check box label
+                //% "Require touch"
+                text: qsTrId("yubikey-token-require_touch-label")
+                visible: type === YubiKey.TypeTOTP
             }
         }
 

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022 Slava Monich <slava@monich.com>
+ * Copyright (C) 2022-2026 Slava Monich <slava@monich.com>
  * Copyright (C) 2022 Jolla Ltd.
  *
  * You may use this file under the terms of the BSD license as follows:
@@ -61,6 +61,7 @@
     role(Secret,secret) \
     role(Digits,digits) \
     role(Counter,counter) \
+    role(RequireTouch,requireTouch) \
     last(Selected,selected)
 
 #define MODEL_ROLES(role) \
@@ -354,14 +355,18 @@ public:
     typedef QList<ModelData*> List;
 
     enum Role {
-#define FIRST(X,x) FirstRole = Qt::UserRole, X##Role = FirstRole,
-#define ROLE(X,x) X##Role,
-#define LAST(X,x) X##Role, LastRole = X##Role
+        #define FIRST(X,x) FirstRole = Qt::UserRole, X##Role = FirstRole,
+        #define ROLE(X,x) X##Role,
+        #define LAST(X,x) X##Role, LastRole = X##Role
         MODEL_ROLES_(FIRST,ROLE,LAST)
-#undef FIRST
-#undef ROLE
-#undef LAST
+        #undef FIRST
+        #undef ROLE
+        #undef LAST
     };
+
+    // QtCreator syntax highlighter gets confused by the above macro magic.
+    // Somehow this stupid enum unconfuses it :/
+    enum { _ };
 
     ModelData(const YubiKeyToken);
     ModelData(const OtpParameters*);
@@ -389,7 +394,8 @@ YubiKeyImportModel::ModelData::ModelData(
         aOtpParams->iIssuer,
         aOtpParams->iSecret,
         aOtpParams->numDigits(),
-        (int)aOtpParams->iCounter)
+        (int)aOtpParams->iCounter,
+        false)
 {
 }
 
@@ -405,6 +411,7 @@ YubiKeyImportModel::ModelData::get(
     case SecretRole: return iToken.secretBase32();
     case DigitsRole: return iToken.digits();
     case CounterRole: return iToken.counter();
+    case RequireTouchRole: return iToken.requireTouch();
     case SelectedRole: return iSelected;
     }
     return QVariant();
@@ -614,7 +621,7 @@ YubiKeyImportModel::Private::parseOtpAuthUri(
                     return YubiKeyToken(type, alg,
                         QUrl::fromPercentEncoding(label),
                         QUrl::fromPercentEncoding(issuer),
-                        bytes, dig, imf);
+                        bytes, dig, imf, false);
                 }
             }
         }
@@ -907,6 +914,15 @@ YubiKeyImportModel::setData(
             }
             break;
 
+        case ModelData::RequireTouchRole:
+            b = aValue.toBool();
+            HDEBUG(aIndex.row() << "requireTouch" << b);
+            if (entry->iToken.requireTouch() != b) {
+                entry->iToken = entry->iToken.withRequireTouch(b);
+                roles.append(aRole);
+            }
+            break;
+
         case ModelData::SelectedRole:
             b = aValue.toBool();
             HDEBUG(aIndex.row() << "selected" << b);
@@ -950,7 +966,8 @@ YubiKeyImportModel::setToken(
     const QString aIssuer,
     const QString aSecretBase32,
     int aDigits,
-    int aCounter)
+    int aCounter,
+    bool aRequireTouch)
 {
     ModelData* entry = iPrivate->dataAt(aRow);
 
@@ -1008,6 +1025,12 @@ YubiKeyImportModel::setToken(
             entry->iToken = entry->iToken.withCounter(aCounter);
             HDEBUG(aRow << "counter" << aCounter);
             roles.append(ModelData::CounterRole);
+        }
+
+        if (entry->iToken.requireTouch() != aRequireTouch) {
+            entry->iToken = entry->iToken.withRequireTouch(aRequireTouch);
+            HDEBUG(aRow << "requireTouch" << aRequireTouch);
+            roles.append(ModelData::RequireTouchRole);
         }
 
         if (!roles.isEmpty()) {

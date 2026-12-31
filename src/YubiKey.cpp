@@ -64,7 +64,8 @@
     s(UpdatingPasswords,updatingPasswords) \
     s(HaveTotpCodes,haveTotpCodes) \
     s(HaveBeenReset,haveBeenReset) \
-    s(TotpTimeLeft,totpTimeLeft)
+    s(TotpTimeLeft,totpTimeLeft) \
+    s(TotpPeriod,totpPeriod)
 
 // ==========================================================================
 // YubiKey::Private
@@ -127,7 +128,6 @@ public:
     static YubiKeyTokenType toAuthType(uchar);
     static YubiKeyAlgorithm toAuthAlgorithm(uchar);
     static qint64 currentPeriod();
-    static YubiKeyOtp updateOtpResponseFull(const YubiKeyOtp&, const GUtilData*);
 
     void setIo(YubiKeyIo*);
     void updateTransport();
@@ -139,6 +139,7 @@ public:
     void updateTotpTimer();
     void listAndCalculateAll();
     void calculateAll(OtpList);
+    YubiKeyOtp updateOtpResponseFull(const YubiKeyOtp&, const GUtilData*);
     YubiKeyOp* reset();
     YubiKeyOp* putToken(const YubiKeyToken&, YubiKeyOp::OpData* aData = Q_NULLPTR);
 
@@ -166,8 +167,9 @@ public:
     bool iHaveTotpCodes;
     bool iHaveBeenReset;
     int iTotpTimeLeft;              // seconds
-    qint64 iLastRequestedPeriod;    // seconds
-    qint64 iLastReceivedPeriod;     // seconds
+    qint64 iLastRequestedPeriod;    // seconds / TOTP_PERIOD_SEC
+    qint64 iLastReceivedPeriod;
+    qint64 iCurrentPeriod;
     QTimer iTotpTimer;
 };
 
@@ -194,7 +196,8 @@ YubiKey::Private::Private(
     iHaveBeenReset(false),
     iTotpTimeLeft(0),
     iLastRequestedPeriod(0),
-    iLastReceivedPeriod(0)
+    iLastReceivedPeriod(0),
+    iCurrentPeriod(0)
 {
     iTotpTimer.setSingleShot(true);
     connect(&iTotpTimer, SIGNAL(timeout()), SLOT(onTotpTimer()));
@@ -399,6 +402,12 @@ YubiKey::Private::updateTotpTimer()
     const qint64 thisPeriod = secsSinceEpoch / TOTP_PERIOD_SEC;
     const int lastTotpTimeLeft = iTotpTimeLeft;
 
+    if (iCurrentPeriod != thisPeriod) {
+        iCurrentPeriod = thisPeriod;
+        HDEBUG("TOTP period" << iCurrentPeriod);
+        queueSignal(SignalTotpPeriodChanged);
+    }
+
     if (iLastReceivedPeriod == thisPeriod) {
         const qint64 endOfThisPeriod = (thisPeriod + 1) * TOTP_PERIOD_SEC;
         const qint64 nextSecond = (secsSinceEpoch + 1) * 1000;
@@ -451,14 +460,21 @@ YubiKey::Private::mixOtpLists(
     for (OtpMutableListIterator it2(aList); it2.hasNext();) {
         YubiKeyOtp& otp2 = it2.next();
 
-        if (!otp2.iMiniHash && map.contains(otp2.iName)) {
+        if (map.contains(otp2.iName)) {
             const YubiKeyOtp& otp1 = map.value(otp2.iName);
 
             if (otp2.iType == otp1.iType &&
                 otp2.iAlg == otp1.iAlg &&
                 otp2.iDigits == otp1.iDigits) {
-                otp2.iMiniHash = otp1.iMiniHash;
-                HDEBUG(otp2);
+                if (!otp2.iMiniHash) {
+                    otp2.iMiniHash = otp1.iMiniHash;
+                }
+                if (!otp2.iTotpPeriod) {
+                    otp2.iTotpPeriod = otp1.iTotpPeriod;
+                }
+                if (!otp2.iRequireTouch) {
+                    otp2.iRequireTouch = otp1.iRequireTouch;
+                }
             }
         }
     }
@@ -521,6 +537,9 @@ YubiKey::Private::updateOtpResponseFull(
         // Do the dynamic offset truncation per RFC 4226
         gsize off = qMin(gsize(data.bytes[data.size - 1] & 0x0f), data.size - 4);
         otp.iMiniHash = qFromBigEndian(*(quint32*)(data.bytes + off)) & 0x7fffffff;
+        if (otp.iType == YubiKeyTokenType_TOTP) {
+            otp.iTotpPeriod = iLastReceivedPeriod;
+        }
     }
 
     HDEBUG(otp);
@@ -581,11 +600,15 @@ YubiKey::Private::putToken(
         apdu.data.append((char)0);
     }
 
+    // Always require touch for HOTP
+    if (aToken.requireTouch() || aToken.type() == YubiKeyTokenType_HOTP) {
+        apdu.data.append((char)TLV_TAG_PROPERTY);
+        apdu.data.append((char)PROP_REQUIRE_TOUCH);
+    }
+
     if (aToken.type() == YubiKeyTokenType_HOTP) {
         const qint32 imf = qToBigEndian<qint32>(aToken.counter());
 
-        apdu.data.append((char)TLV_TAG_PROPERTY);
-        apdu.data.append((char)PROP_REQUIRE_TOUCH);
         apdu.appendTLV(TLV_TAG_IMF, sizeof(imf), &imf);
     }
 
@@ -731,6 +754,7 @@ YubiKey::Private::onCalculateAllFinished(
 
         YubiKeyUtil::initRange(resp, aData);
         while ((tag = YubiKeyUtil::readTLV(&resp, &data)) != 0) {
+            HDEBUG(hex << tag << qPrintable(YubiKeyUtil::toHex(&data)));
             switch (tag) {
             // +---------------+------------------------------------------+
             // | Name tag      | 0x71                                     |
@@ -762,8 +786,14 @@ YubiKey::Private::onCalculateAllFinished(
             // | Digits        | Number of digits in the OATH code        |
             // | Response data | Response                                 |
             // +---------------+------------------------------------------+
-            case Private::TLV_TAG_NO_RESPONSE:
             case Private::TLV_TAG_RESPONSE_TOUCH:
+                if (otp && !otp->iRequireTouch) {
+                    otp->iRequireTouch = true;
+                    queueSignal(SignalOtpListChanged);
+                }
+                // Still fetch the number of digits
+                // fall-through
+            case Private::TLV_TAG_NO_RESPONSE:
             case Private::TLV_TAG_RESPONSE_FULL:
                 if (otp && data.size > 0) {
                     const YubiKeyOtp newOtp = updateOtpResponseFull(*otp, &data);
@@ -978,10 +1008,16 @@ YubiKey::haveBeenReset() const
     return iPrivate->iHaveBeenReset;
 }
 
-qreal
+int
 YubiKey::totpTimeLeft() const
 {
     return iPrivate->iTotpTimeLeft;
+}
+
+qint64
+YubiKey::totpPeriod() const
+{
+    return iPrivate->iCurrentPeriod;
 }
 
 void
@@ -1186,7 +1222,8 @@ YubiKey::putToken(
     const QString aLabel,
     const QString aSecret,
     int aDigits,
-    int aCounter)
+    int aCounter,
+    bool aRequireTouch)
 {
     const YubiKeyTokenType type = YubiKeyUtil::validType(aType);
     const YubiKeyAlgorithm alg = YubiKeyUtil::validAlgorithm(aAlgorithm);
@@ -1195,9 +1232,8 @@ YubiKey::putToken(
     if (type != YubiKeyTokenType_Unknown &&
         alg != YubiKeyAlgorithm_Unknown &&
         !secret.isEmpty()) {
-        YubiKeyToken token(type, alg, aLabel, QString(), secret, aDigits, aCounter);
         YubiKeyOp* op = iPrivate->putToken(YubiKeyToken(type, alg, aLabel,
-            QString(), secret, aDigits, aCounter));
+            QString(), secret, aDigits, aCounter, aRequireTouch));
 
         // Re-read the tokens after adding new one
         iPrivate->listAndCalculateAll();

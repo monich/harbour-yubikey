@@ -57,6 +57,8 @@
     role(NewName,newName) \
     role(Type,type) \
     role(Algorithm,algorithm) \
+    role(RequireTouch,requireTouch) \
+    role(TotpPeriod,totpPeriod) \
     role(Password,password) \
     role(Steam,steam) \
     role(Favorite,favorite) \
@@ -171,6 +173,8 @@ YubiKeyOtpListModel::Entry::get(
     case NewNameRole: return iNewName;
     case TypeRole: return iOtp.iType;
     case AlgorithmRole: return iOtp.iAlg;
+    case RequireTouchRole: return iOtp.iRequireTouch;
+    case TotpPeriodRole: return iOtp.iTotpPeriod;
     case PasswordRole: return iPassword;
     case SteamRole: return iSteam;
     case FavoriteRole: return iFavorite;
@@ -572,6 +576,16 @@ YubiKeyOtpListModel::Private::setOtpList(
             if (entry.iOtp.iAlg != otp.iAlg) {
                 entry.iOtp.iAlg = otp.iAlg;
                 roles.insert(Entry::AlgorithmRole);
+            }
+
+            if (entry.iOtp.iRequireTouch != otp.iRequireTouch) {
+                entry.iOtp.iRequireTouch = otp.iRequireTouch;
+                roles.insert(Entry::RequireTouchRole);
+            }
+
+            if (entry.iOtp.iTotpPeriod != otp.iTotpPeriod) {
+                entry.iOtp.iTotpPeriod = otp.iTotpPeriod;
+                roles.insert(Entry::TotpPeriodRole);
             }
 
             entry.iOtp.iDigits = otp.iDigits;
@@ -1108,6 +1122,8 @@ YubiKeyOtpListModel::setData(
         case Entry::NameRole:
         case Entry::TypeRole:
         case Entry::AlgorithmRole:
+        case Entry::RequireTouchRole:
+        case Entry::TotpPeriodRole:
         case Entry::PasswordRole:
             HDEBUG(row << aRole << "nope");
             break;

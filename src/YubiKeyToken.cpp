@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022-2023 Slava Monich <slava@monich.com>
+ * Copyright (C) 2022-2026 Slava Monich <slava@monich.com>
  * Copyright (C) 2022 Jolla Ltd.
  *
  * You may use this file under the terms of the BSD license as follows:
@@ -49,31 +49,33 @@
 class YubiKeyToken::Private
 {
 public:
-    Private(YubiKeyTokenType, YubiKeyAlgorithm, const QString, const QString,
-        const QByteArray, const QString, int, int);
+    Private(YubiKeyTokenType, YubiKeyAlgorithm, const QString&, const QString&,
+        const QByteArray&, const QString&, int, int, bool);
     ~Private();
 
 public:
     QAtomicInt iRef;
-    YubiKeyTokenType iType;
-    YubiKeyAlgorithm iAlgorithm;
-    QString iLabel;
-    QString iIssuer;
-    QByteArray iSecret;
-    QString iSecretBase32;
-    int iDigits;
-    int iCounter;
+    const YubiKeyTokenType iType;
+    const YubiKeyAlgorithm iAlgorithm;
+    const QString iLabel;
+    const QString iIssuer;
+    const QByteArray iSecret;
+    const QString iSecretBase32;
+    const int iDigits;
+    const int iCounter;
+    const bool iRequireTouch;
 };
 
 YubiKeyToken::Private::Private(
     YubiKeyTokenType aType,
     YubiKeyAlgorithm aAlgorithm,
-    const QString aLabel,
-    const QString aIssuer,
-    const QByteArray aSecret,
-    const QString aSecretBase32,
+    const QString& aLabel,
+    const QString& aIssuer,
+    const QByteArray& aSecret,
+    const QString& aSecretBase32,
     int aDigits,
-    int aCounter) :
+    int aCounter,
+    bool aRequireTouch) :
     iRef(1),
     iType(aType),
     iAlgorithm(aAlgorithm),
@@ -82,13 +84,12 @@ YubiKeyToken::Private::Private(
     iSecret(aSecret),
     iSecretBase32(aSecretBase32),
     iDigits(aDigits),
-    iCounter(aCounter)
-{
-}
+    iCounter(aCounter),
+    iRequireTouch(aRequireTouch)
+{}
 
 YubiKeyToken::Private::~Private()
-{
-}
+{}
 
 // ==========================================================================
 // YubiKeyToken
@@ -101,11 +102,11 @@ YubiKeyToken::YubiKeyToken(
     const QString aIssuer,
     const QByteArray aSecret,
     int aDigits,
-    int aCounter) :
+    int aCounter,
+    bool aRequireTouch) :
     iPrivate(new Private(aType, aAlgorithm, aLabel, aIssuer, aSecret,
-        HarbourBase32::toBase32(aSecret, true), aDigits, aCounter))
-{
-}
+        HarbourBase32::toBase32(aSecret, true), aDigits, aCounter, aRequireTouch))
+{}
 
 YubiKeyToken::YubiKeyToken(
     const YubiKeyToken& aToken) :
@@ -119,13 +120,11 @@ YubiKeyToken::YubiKeyToken(
 YubiKeyToken::YubiKeyToken(
     Private* aPrivate) :
     iPrivate(aPrivate)
-{
-}
+{}
 
 YubiKeyToken::YubiKeyToken() :
-    iPrivate(NULL)
-{
-}
+    iPrivate(Q_NULLPTR)
+{}
 
 YubiKeyToken::~YubiKeyToken()
 {
@@ -226,6 +225,12 @@ YubiKeyToken::counter() const
 }
 
 bool
+YubiKeyToken::requireTouch() const
+{
+    return iPrivate && iPrivate->iRequireTouch;
+}
+
+bool
 YubiKeyToken::operator==(
     const YubiKeyToken& aToken) const
 {
@@ -253,6 +258,7 @@ YubiKeyToken::toVariantMap() const
         out.insert(QStringLiteral("secret"), iPrivate->iSecretBase32);
         out.insert(QStringLiteral("digits"), iPrivate->iDigits);
         out.insert(QStringLiteral("counter"), iPrivate->iCounter);
+        out.insert(QStringLiteral("requireTouch"), iPrivate->iRequireTouch);
     }
     return out;
 }
@@ -268,7 +274,8 @@ YubiKeyToken::withType(
     } else {
         return YubiKeyToken(new Private(aType, iPrivate->iAlgorithm,
             iPrivate->iLabel, iPrivate->iIssuer, iPrivate->iSecret,
-            iPrivate->iSecretBase32, iPrivate->iDigits, iPrivate->iCounter));
+            iPrivate->iSecretBase32, iPrivate->iDigits, iPrivate->iCounter,
+            iPrivate->iRequireTouch));
     }
 }
 
@@ -283,7 +290,8 @@ YubiKeyToken::withAlgorithm(
     } else {
         return YubiKeyToken(new Private(iPrivate->iType, aAlgorithm,
             iPrivate->iLabel, iPrivate->iIssuer, iPrivate->iSecret,
-            iPrivate->iSecretBase32, iPrivate->iDigits, iPrivate->iCounter));
+            iPrivate->iSecretBase32, iPrivate->iDigits, iPrivate->iCounter,
+            iPrivate->iRequireTouch));
     }
 }
 
@@ -298,7 +306,8 @@ YubiKeyToken::withLabel(
     } else {
         return YubiKeyToken(new Private(iPrivate->iType, iPrivate->iAlgorithm,
             aLabel, iPrivate->iIssuer, iPrivate->iSecret,
-            iPrivate->iSecretBase32, iPrivate->iDigits, iPrivate->iCounter));
+            iPrivate->iSecretBase32, iPrivate->iDigits, iPrivate->iCounter,
+            iPrivate->iRequireTouch));
     }
 }
 
@@ -313,7 +322,8 @@ YubiKeyToken::withIssuer(
     } else {
         return YubiKeyToken(new Private(iPrivate->iType, iPrivate->iAlgorithm,
             iPrivate->iLabel, aIssuer, iPrivate->iSecret,
-            iPrivate->iSecretBase32, iPrivate->iDigits, iPrivate->iCounter));
+            iPrivate->iSecretBase32, iPrivate->iDigits, iPrivate->iCounter,
+            iPrivate->iRequireTouch));
     }
 }
 
@@ -329,7 +339,7 @@ YubiKeyToken::withSecret(
         return YubiKeyToken(new Private(iPrivate->iType, iPrivate->iAlgorithm,
             iPrivate->iLabel, iPrivate->iIssuer, aSecret,
             HarbourBase32::toBase32(aSecret, true), iPrivate->iDigits,
-            iPrivate->iCounter));
+            iPrivate->iCounter, iPrivate->iRequireTouch));
     }
 
 }
@@ -351,7 +361,7 @@ YubiKeyToken::withSecretBase32(
             return YubiKeyToken(new Private(iPrivate->iType, iPrivate->iAlgorithm,
                 iPrivate->iLabel, iPrivate->iIssuer, secret,
                 HarbourBase32::toBase32(secret, true), iPrivate->iDigits,
-                iPrivate->iCounter));
+                iPrivate->iCounter, iPrivate->iRequireTouch));
         }
     }
 }
@@ -367,7 +377,8 @@ YubiKeyToken::withDigits(
     } else {
         return YubiKeyToken(new Private(iPrivate->iType, iPrivate->iAlgorithm,
             iPrivate->iLabel, iPrivate->iIssuer, iPrivate->iSecret,
-            iPrivate->iSecretBase32, aDigits, iPrivate->iCounter));
+            iPrivate->iSecretBase32, aDigits, iPrivate->iCounter,
+            iPrivate->iRequireTouch));
     }
 }
 
@@ -382,7 +393,24 @@ YubiKeyToken::withCounter(
     } else {
         return YubiKeyToken(new Private(iPrivate->iType, iPrivate->iAlgorithm,
             iPrivate->iLabel, iPrivate->iIssuer, iPrivate->iSecret,
-            iPrivate->iSecretBase32, iPrivate->iDigits, aCounter));
+            iPrivate->iSecretBase32, iPrivate->iDigits, aCounter,
+            iPrivate->iRequireTouch));
+    }
+}
+
+YubiKeyToken
+YubiKeyToken::withRequireTouch(
+    bool aRequireTouch) const
+{
+    if (!iPrivate) {
+        return YubiKeyToken();
+    } else if (iPrivate->iRequireTouch == aRequireTouch) {
+        return *this;
+    } else {
+        return YubiKeyToken(new Private(iPrivate->iType, iPrivate->iAlgorithm,
+            iPrivate->iLabel, iPrivate->iIssuer, iPrivate->iSecret,
+            iPrivate->iSecretBase32, iPrivate->iDigits, iPrivate->iCounter,
+            aRequireTouch));
     }
 }
 
@@ -397,7 +425,8 @@ operator<<(
         aDebug.nospace() << "YubiKeyToken(" << aToken.label() <<
             ", " << aToken.issuer() << ", " <<aToken.type() <<
             ", " << aToken.algorithm() << ", " <<  aToken.secretBase32() <<
-            ", " << aToken.digits() << ", " << aToken.counter() << ")";
+            ", " << aToken.digits() << ", " << aToken.counter() <<
+            ", " << aToken.requireTouch() <<  ")";
     } else {
         aDebug << "YubiKeyToken()";
     }

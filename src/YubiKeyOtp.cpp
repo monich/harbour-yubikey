@@ -44,7 +44,9 @@ YubiKeyOtp::YubiKeyOtp() :
     iType(YubiKeyTokenType_Unknown),
     iAlg(YubiKeyAlgorithm_Unknown),
     iDigits(0),
-    iMiniHash(0)
+    iMiniHash(0),
+    iTotpPeriod(0),
+    iRequireTouch(false)
 {}
 
 YubiKeyOtp::YubiKeyOtp(
@@ -53,7 +55,9 @@ YubiKeyOtp::YubiKeyOtp(
     iType(aOtp.iType),
     iAlg(aOtp.iAlg),
     iDigits(aOtp.iDigits),
-    iMiniHash(aOtp.iMiniHash)
+    iMiniHash(aOtp.iMiniHash),
+    iTotpPeriod(aOtp.iTotpPeriod),
+    iRequireTouch(aOtp.iRequireTouch)
 {}
 
 YubiKeyOtp::YubiKeyOtp(
@@ -62,7 +66,9 @@ YubiKeyOtp::YubiKeyOtp(
     iType(YubiKeyTokenType_Unknown),
     iAlg(YubiKeyAlgorithm_Unknown),
     iDigits(0),
-    iMiniHash(0)
+    iMiniHash(0),
+    iTotpPeriod(0),
+    iRequireTouch(false)
 {}
 
 bool
@@ -70,6 +76,8 @@ YubiKeyOtp::equals(
     const YubiKeyOtp& aOtp) const
 {
     return iMiniHash == aOtp.iMiniHash &&
+        iTotpPeriod== aOtp.iTotpPeriod &&
+        iRequireTouch== aOtp.iRequireTouch &&
         iDigits == aOtp.iDigits &&
         iType == aOtp.iType &&
         iAlg == aOtp.iAlg &&
@@ -85,6 +93,8 @@ YubiKeyOtp::operator = (
     iAlg = aOtp.iAlg;
     iDigits = aOtp.iDigits;
     iMiniHash = aOtp.iMiniHash;
+    iTotpPeriod = aOtp.iTotpPeriod;
+    iRequireTouch = aOtp.iRequireTouch;
     return *this;
 }
 
@@ -119,8 +129,9 @@ operator << (
     if (aOtp.isValid()) {
         QDebugStateSaver saver(aDebug);
         aDebug.nospace() << "YubiKeyOtp(" << QString::fromUtf8(aOtp.iName) <<
-            ", " << aOtp.iType << ", " << aOtp.iAlg <<
-            ", " << aOtp.iDigits << ", " <<  aOtp.iMiniHash << ")";
+            ", " << aOtp.iType << ", " << aOtp.iAlg << ", " << aOtp.iDigits <<
+            ", " <<  aOtp.iMiniHash << ", " <<  aOtp.iTotpPeriod <<
+            ", " << aOtp.iRequireTouch << ")";
     } else {
         aDebug << "YubiKeyOtp()";
     }

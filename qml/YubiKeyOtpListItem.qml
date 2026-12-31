@@ -17,6 +17,7 @@ ListItem {
     property bool steam
     property bool favorite
     property bool expired
+    property bool requireTouch
     property bool landscape
 
     readonly property bool _usb: transport === YubiKey.TransportUSB
@@ -33,7 +34,7 @@ ListItem {
     signal cancel()
     signal requestRefresh()
 
-    readonly property bool _refreshable: type === YubiKey.TypeHOTP
+    readonly property bool _refreshable: requireTouch || type === YubiKey.TypeHOTP
 
     onPasswordChanged: {
         if (_refreshable) {

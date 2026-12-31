@@ -64,6 +64,8 @@ public:
     YubiKeyAlgorithm iAlg;
     uint iDigits;
     uint iMiniHash;
+    qint64 iTotpPeriod;
+    bool iRequireTouch;
 };
 
 QDebug operator<<(QDebug, const YubiKeyOtp&);

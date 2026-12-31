@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022-2023 Slava Monich <slava@monich.com>
+ * Copyright (C) 2022-2026 Slava Monich <slava@monich.com>
  * Copyright (C) 2022 Jolla Ltd.
  *
  * You may use this file under the terms of the BSD license as follows:
@@ -53,7 +53,7 @@ class YubiKeyImportModel :
     Q_PROPERTY(bool haveSelectedTokens READ haveSelectedTokens NOTIFY haveSelectedTokensChanged)
 
 public:
-    YubiKeyImportModel(QObject* aParent = Q_NULLPTR);
+    YubiKeyImportModel(QObject* parent = Q_NULLPTR);
     ~YubiKeyImportModel();
 
     QString otpUri() const;
@@ -63,12 +63,12 @@ public:
     bool haveSelectedTokens() const;
 
     Q_INVOKABLE QVariantMap getToken(int) const;
-    Q_INVOKABLE void setToken(int, int, int, const QString, const QString, const QString, int, int);
+    Q_INVOKABLE void setToken(int, int, int, const QString, const QString, const QString, int, int, bool);
 
     // QAbstractItemModel
     Qt::ItemFlags flags(const QModelIndex&) const Q_DECL_OVERRIDE;
     QHash<int,QByteArray> roleNames() const Q_DECL_OVERRIDE;
-    int rowCount(const QModelIndex& aParent = QModelIndex()) const Q_DECL_OVERRIDE;
+    int rowCount(const QModelIndex& parent = QModelIndex()) const Q_DECL_OVERRIDE;
     QVariant data(const QModelIndex&, int) const Q_DECL_OVERRIDE;
     bool setData(const QModelIndex&, const QVariant&, int) Q_DECL_OVERRIDE;
 

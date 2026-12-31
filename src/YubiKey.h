@@ -66,7 +66,8 @@ class YubiKey :
     Q_PROPERTY(bool updatingPasswords READ updatingPasswords NOTIFY updatingPasswordsChanged)
     Q_PROPERTY(bool haveTotpCodes READ haveTotpCodes NOTIFY haveTotpCodesChanged)
     Q_PROPERTY(bool haveBeenReset READ haveBeenReset NOTIFY haveBeenResetChanged)
-    Q_PROPERTY(qreal totpTimeLeft READ totpTimeLeft NOTIFY totpTimeLeftChanged)
+    Q_PROPERTY(int totpTimeLeft READ totpTimeLeft NOTIFY totpTimeLeftChanged)
+    Q_PROPERTY(qint64 totpPeriod READ totpPeriod NOTIFY totpPeriodChanged)
     Q_ENUMS(AuthAccess)
     Q_ENUMS(Constants)
     Q_ENUMS(Transport)
@@ -108,7 +109,7 @@ public:
         AccessDenied = YubiKeyAuthAccessDenied
     };
 
-    YubiKey(QObject* aParent = Q_NULLPTR);
+    YubiKey(QObject* parent = Q_NULLPTR);
     ~YubiKey();
 
     YubiKeyIo* yubiKeyIo() const;
@@ -127,21 +128,22 @@ public:
     bool updatingPasswords() const;
     bool haveTotpCodes() const;
     bool haveBeenReset() const;
-    qreal totpTimeLeft() const;
+    int totpTimeLeft() const;
+    qint64 totpPeriod() const;
 
     Q_INVOKABLE void clear();
-    Q_INVOKABLE void authorize(QString, bool);
+    Q_INVOKABLE void authorize(QString password, bool save);
     Q_INVOKABLE bool cancelOp(int);
     Q_INVOKABLE YubiKeyOp* getOp(int);
     Q_INVOKABLE YubiKeyOp* reset();
     Q_INVOKABLE YubiKeyOp* clearPassword();
     Q_INVOKABLE YubiKeyOp* setPassword(QString);
-    Q_INVOKABLE YubiKeyOp* putToken(int, int, const QString, const QString, int, int);
+    Q_INVOKABLE YubiKeyOp* putToken(int, int, const QString, const QString, int, int, bool);
     Q_INVOKABLE QList<int> putTokens(QList<YubiKeyToken>);
 
-    YubiKeyOp* refreshToken(QByteArray);
-    YubiKeyOp* deleteToken(QByteArray);
-    YubiKeyOp* renameToken(QByteArray, QByteArray);
+    YubiKeyOp* refreshToken(QByteArray name);
+    YubiKeyOp* deleteToken(QByteArray name);
+    YubiKeyOp* renameToken(QByteArray from, QByteArray to);
     void listAndCalculateAll();
 
 Q_SIGNALS:
@@ -158,6 +160,7 @@ Q_SIGNALS:
     void haveTotpCodesChanged();
     void haveBeenResetChanged();
     void totpTimeLeftChanged();
+    void totpPeriodChanged();
     void yubiKeyConnected();
     void yubiKeyValidationFailed();
     void invalidYubiKeyConnected();

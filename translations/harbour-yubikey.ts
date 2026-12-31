@@ -273,6 +273,11 @@
         <extracomment>Text field label (HOTP counter value)</extracomment>
         <translation>Initial counter value</translation>
     </message>
+    <message id="yubikey-token-require_touch-label">
+        <source>Require touch</source>
+        <extracomment>Check box label</extracomment>
+        <translation>Require touch</translation>
+    </message>
     <message id="yubikey-remember_password-text">
         <source>Remember password</source>
         <extracomment>Switch label</extracomment>

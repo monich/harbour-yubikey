@@ -28,16 +28,18 @@ ListItem {
     readonly property bool _markedForDeletionOrRename: _markedForDeletion || _markedForRename
     readonly property bool _marked: _markedForDeletionOrRename || _markedForRefresh
     readonly property bool _needPhysicalTouch: _markedForRefresh && _usb && _operationActive
+    readonly property bool _refreshable: requireTouch || type === YubiKey.TypeHOTP
+    property bool _completed
 
     contentHeight: Theme.itemSizeMedium
 
     signal cancel()
     signal requestRefresh()
 
-    readonly property bool _refreshable: requireTouch || type === YubiKey.TypeHOTP
+    Component.onCompleted: _completed = true
 
     onPasswordChanged: {
-        if (_refreshable) {
+        if (_refreshable && _completed) {
             actionButtonAnimation.start()
         }
     }
@@ -176,6 +178,7 @@ ListItem {
             visible: !_markedForDeletionOrRename && opacity > 0
             opacity: (expired || _markedForRefresh) ? 0.4 : 1
             transform: HarbourTextFlip {
+                enabled: _completed
                 text: thisItem.password
                 target: passwordLabel
             }

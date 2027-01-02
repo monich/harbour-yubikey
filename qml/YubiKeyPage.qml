@@ -24,14 +24,23 @@ Page {
     showNavigationIndicator: false
 
     property bool _resetPopupShown
-    readonly property int _fullHeight: isPortrait ? (pageContainer ? pageContainer.height : Screen.height) : Screen.width
+    property int _fullPortraitHeight: Screen.height
+    readonly property bool _searchActive: !!otpList.headerItem && otpList.headerItem.searchActive
+    readonly property real _landscapeWidth: Screen.height - Constants.topNotchHeight
+    readonly property int _fullHeight: isPortrait ? _fullPortraitHeight : Screen.width
     readonly property bool _authorized: yubiKey.authAccess === YubiKey.AccessOpen ||
         yubiKey.authAccess === YubiKey.AccessGranted
 
     onStatusChanged: {
         if (status === PageStatus.Active) {
-            backNavigation = Qt.binding(function() { return !yubiKeyPresent})
-            showNavigationIndicator = true
+            if (!showNavigationIndicator) {
+                // First-time setup
+                if (pageContainer) {
+                    _fullPortraitHeight = pageContainer.height
+                }
+                backNavigation = Qt.binding(function() { return !yubiKeyPresent})
+                showNavigationIndicator = true
+            }
             if (yubiKey.haveBeenReset && !_resetPopupShown) {
                 _resetPopupShown = true
                 //: Pop-up notification
@@ -40,6 +49,25 @@ Page {
             }
         }
     }
+
+    // This is a slightly weird way to figure out the height of the screen area
+    // not covered by the softkey bar (if there is one). Simply Screen.height
+    // could be too large (by the height of the softkey bar) and simply the
+    // vertical dimension of the page could be too small (if VKB is open).
+    //
+    // Couldn't find a better way to do it
+    Connections {
+        target: pageContainer
+        onHeightChanged: {
+            if (_fullPortraitHeight < pageContainer.height) {
+                _fullPortraitHeight = pageContainer.height
+            }
+        }
+    }
+
+    // Otherwise the width is changing with a delay, causing visible layout changes
+    // when on-screen keyboard is active and taking part of the screen.
+    onIsLandscapeChanged: width = isLandscape ? _landscapeWidth : Screen.width
 
     function isOk() {
         return yubiKey.yubiKeyId === yubiKeyId &&
@@ -301,6 +329,19 @@ Page {
         }
     }
 
+    YubiKeyOtpListModel {
+        id: otpListModel
+
+        yubiKey: thisPage.yubiKey
+    }
+
+    YubiKeyOtpSearchModel {
+        id: otpFilterModel
+
+        filterRoleName: "name"
+        sourceModel: otpListModel
+    }
+
     Component {
         id: remorsePopupComponent
 
@@ -453,26 +494,58 @@ Page {
         Item {
             id: yubiKeyIconContainer
 
-            readonly property real minHeight: yubiKeyIcon.height + 4 * Theme.paddingLarge
-            readonly property real maxHeight: yubiKeyIcon.height + 2 * Theme.itemSizeLarge
+            readonly property real minHeight: yubiKeyIcon.height + 2 * yubiKeyIcon.y
 
             YubiKeyProgress {
                 id: yubiKeyIcon
 
-                anchors.centerIn: parent
+                y: 2 * Theme.paddingLarge
+                anchors.horizontalCenter: parent.horizontalCenter
                 timeLeft: yubiKey.haveTotpCodes ? yubiKey.totpTimeLeft : 0
+                layer.enabled: yubiKeyIconMouseArea.pressed
+                layer.effect: HarbourHighlightEffect { source: yubiKeyIcon }
+            }
+
+            MouseArea {
+                id: yubiKeyIconMouseArea
+
+                anchors.fill: yubiKeyIcon
+                onClicked: {
+                    if (contentFlickable.atYBeginning) {
+                        otpList.headerItem.searchActive = !otpList.headerItem.searchActive
+                    } else {
+                        contentFlickable.scrollToTop()
+                    }
+                }
+            }
+
+            YubiKeyInfoItem {
+                id: landscapeCardInfo
+
+                anchors {
+                    horizontalCenter: parent.horizontalCenter
+                    bottom: parent.bottom
+                    bottomMargin: Theme.paddingLarge
+                }
+                visible: isLandscape
+                yubiKeySerial: thisPage.yubiKeySerial
+                yubiKeyFirmware: thisPage.yubiKeyFirmware
+                yubiKeyId: thisPage.yubiKeyId
             }
         }
 
         SilicaFlickable {
             id: contentFlickable
 
-            contentHeight: content.y + content.height + content.spacing
+            contentHeight: content.height
+            height: thisPage.height - y
             clip: true
             anchors {
                 bottom: parent.bottom
                 right: parent.right
             }
+
+            onMovementStarted: otpList.focus = false // close the search vkb
 
             Column {
                 id: content
@@ -483,20 +556,68 @@ Page {
                 SilicaListView {
                     id: otpList
 
-                    model: YubiKeyOtpListModel {
-                        id: otpListModel
-
-                        yubiKey: thisPage.yubiKey
-                    }
-
+                    model: _searchActive ? otpFilterModel : otpListModel
                     width: parent.width
-                    height: Math.max(contentHeight, contentFlickable.height -
-                        content.y - (headerItem.visible ?  headerItem.height : 0) -
-                        cardInfoColumn.height - 2 * content.spacing)
+                    height: Math.max(contentHeight,
+                        contentFlickable.height - (portraitCardInfo.visible ? (portraitCardInfo.height + content.spacing) : 0))
 
-                    header: Component {
+                    header: Column {
+                        id: headerItem
+
+                        width: parent.width
+
+                        property bool searchActive
+
+                        onSearchActiveChanged: {
+                            if (searchActive) {
+                                requestFocusTimer.start()
+                            } else {
+                                requestFocusTimer.stop()
+                                otpList.focus = false
+                            }
+                        }
+
+                        SearchField {
+                            id: searchField
+
+                            Behavior on height { SmoothedAnimation { duration: 125 } }
+
+                            width: parent.width
+                            height: parent.searchActive ? implicitHeight : 0
+                            visible: height > 0
+                            clip: true
+
+                            Component.onCompleted: {
+                                // canHide appeared in sailfishsilica-qt5 1.1.7
+                                if ('canHide' in searchField) {
+                                    searchField['canHide'] = true
+                                }
+                            }
+
+                            Connections {
+                                target: searchField
+                                ignoreUnknownSignals: true
+                                onHideClicked: headerItem.searchActive = false
+                            }
+
+                            onTextChanged: {
+                                otpFilterModel.setFilterFixedString(text) // may steal the focus
+                                requestFocusTimer.start()
+                            }
+
+                            Timer {
+                                id: requestFocusTimer
+
+                                interval: 1
+                                onTriggered: {
+                                    searchField.focus = true
+                                    searchField.forceActiveFocus()
+                                }
+                            }
+                        }
+
                         ListSeparator {
-                            visible: otpList.count > 0
+                            visible: otpList.count > 0 && (isPortrait || _searchActive)
                         }
                     }
 
@@ -517,6 +638,7 @@ Page {
                             model.entryOpState === YubiKeyOtpListModel.EntryOpStateActive &&
                             yubiKey.transport === YubiKey.TransportUSB
 
+                        lastItem: ListView.view.count === model.index + 1
                         landscape: thisPage.isLandscape
                         name: itemName
                         newName: model.newName
@@ -704,52 +826,31 @@ Page {
                     }
 
                     InfoLabel {
-                        //: Card info label
-                        //% "No credentials are stored on this YubiKey"
-                        text: qsTrId("yubikey-info-no_creds")
-                        visible: !otpList.count && yubiKey.otpListFetched
-                        anchors {
-                            verticalCenter: parent.verticalCenter
-                            verticalCenterOffset:  isLandscape ? 0 : (-Theme.itemSizeHuge/2)
-                        }
+                        text: (yubiKey.otpListFetched && otpList.count) ? "" : _searchActive ?
+                            //: Card info label
+                            //% "Couldn't find anything"
+                            qsTrId("yubikey-info-no_creds_found") :
+                            //: Card info label
+                            //% "No credentials are stored on this YubiKey"
+                            qsTrId("yubikey-info-no_creds");
+                        visible: text !== ""
+                        // Try to position the label in the middle of the screen
+                        y: Math.min((_fullHeight - height)/2,
+                            // or just above the keyboard if the keyboard occupies more than half of the screen
+                            thisPage.height - height - Theme.paddingLarge) -
+                            contentFlickable.y
                     }
                 }
 
-                Column {
-                    id: cardInfoColumn
+                YubiKeyInfoItem {
+                    id: portraitCardInfo
 
-                    x: Theme.horizontalPageMargin
-                    width: parent.width - 2 * x
-
-                    Label {
-                        width: parent.width
-                        horizontalAlignment: Text.AlignHCenter
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.secondaryHighlightColor
-                        visible: yubiKey.yubiKeySerial !== 0
-                        //: Card info label
-                        //% "Serial: %1"
-                        text: qsTrId("yubikey-info-serial").arg(thisPage.yubiKeySerial)
-                    }
-
-                    Label {
-                        width: parent.width
-                        horizontalAlignment: Text.AlignHCenter
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.secondaryHighlightColor
-                        visible: yubiKey.yubiKeyVersionString !== ""
-                        //: Card info label
-                        //% "Firmware: %1"
-                        text: qsTrId("yubikey-info-firmware").arg(thisPage.yubiKeyFirmware)
-                    }
-
-                    Label {
-                        width: parent.width
-                        horizontalAlignment: Text.AlignHCenter
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.secondaryHighlightColor
-                        text: yubiKeyId
-                    }
+                    visible: isPortrait && !_searchActive
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    bottomPadding: Theme.paddingLarge
+                    yubiKeySerial: thisPage.yubiKeySerial
+                    yubiKeyFirmware: thisPage.yubiKeyFirmware
+                    yubiKeyId: thisPage.yubiKeyId
                 }
             }
 
@@ -772,11 +873,7 @@ Page {
                     target: yubiKeyIconContainer
                     y : Constants.topNotchHeight/2 // Full topNotchHeight feels too much
                     width: parent.width
-                    height: Math.max(Math.min(yubiKeyIconContainer.maxHeight, _fullHeight - contentFlickable.contentHeight), yubiKeyIconContainer.minHeight)
-                },
-                PropertyChanges {
-                    target: content
-                    y: 0
+                    height: yubiKeyIconContainer.minHeight
                 },
                 AnchorChanges {
                     target: contentFlickable
@@ -796,10 +893,6 @@ Page {
                     y : 0
                     width: yubiKeyIcon.width + 2 * Theme.itemSizeLarge
                     height: _fullHeight
-                },
-                PropertyChanges {
-                    target: content
-                    y: Theme.paddingLarge
                 },
                 AnchorChanges {
                     target: contentFlickable

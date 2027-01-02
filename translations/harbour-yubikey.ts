@@ -148,6 +148,11 @@
         <extracomment>Card info label</extracomment>
         <translation>No credentials are stored on this YubiKey</translation>
     </message>
+    <message id="yubikey-info-no_creds_found">
+        <source>Couldn&apos;t find anything</source>
+        <extracomment>Card info label</extracomment>
+        <translation>Couldn&apos;t find anything</translation>
+    </message>
     <message id="yubikey-info-wrong_password">
         <source>Wrong YubiKey password, please try again</source>
         <extracomment>Info label</extracomment>

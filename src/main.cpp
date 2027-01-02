@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022-2026 Slava Monich <slava@monich.com>
+ * Copyright (C) 2022-2027 Slava Monich <slava@monich.com>
  * Copyright (C) 2022 Jolla Ltd.
  *
  * You may use this file under the terms of the BSD license as follows:
@@ -48,6 +48,7 @@
 #include "YubiKeyOpTracker.h"
 #include "YubiKeyOtp.h"
 #include "YubiKeyOtpListModel.h"
+#include "YubiKeyOtpSearchModel.h"
 #include "YubiKeyToken.h"
 #include "YubiKeyUtil.h"
 
@@ -93,6 +94,7 @@ static void register_types(const char* uri, int v1 = 1, int v2 = 0)
     REGISTER_TYPE(uri, v1, v2, YubiKeyNdefHandler);
     REGISTER_TYPE(uri, v1, v2, YubiKeyOpTracker);
     REGISTER_TYPE(uri, v1, v2, YubiKeyOtpListModel);
+    REGISTER_TYPE(uri, v1, v2, YubiKeyOtpSearchModel);
     REGISTER_TYPE(uri, v1, v2, QrCodeScanner);
     REGISTER_UNCREATABLE_TYPE(uri, v1, v2, YubiKeyIo);
 

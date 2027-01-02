@@ -19,6 +19,7 @@ ListItem {
     property bool expired
     property bool requireTouch
     property bool landscape
+    property bool lastItem
 
     readonly property bool _usb: transport === YubiKey.TransportUSB
     readonly property bool _operationActive: entryOpState === YubiKeyOtpListModel.EntryOpStateActive
@@ -189,5 +190,6 @@ ListItem {
 
     ListSeparator {
         anchors.bottom: parent.bottom
+        opacity: (lastItem && landscape) ? 0 : 1
     }
 }

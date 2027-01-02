@@ -148,6 +148,11 @@
         <extracomment>Card info label</extracomment>
         <translation>Aucun identifiant n&apos;est stocké sur cette YubiKey</translation>
     </message>
+    <message id="yubikey-info-no_creds_found">
+        <source>Couldn&apos;t find anything</source>
+        <extracomment>Card info label</extracomment>
+        <translation type="unfinished">La recherche n&apos;a donné aucun résultat</translation>
+    </message>
     <message id="yubikey-info-wrong_password">
         <source>Wrong YubiKey password, please try again</source>
         <extracomment>Info label</extracomment>

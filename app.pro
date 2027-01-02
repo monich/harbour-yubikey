@@ -78,6 +78,7 @@ HEADERS += \
     src/YubiKeyOpTracker.h \
     src/YubiKeyOtp.h \
     src/YubiKeyOtpListModel.h \
+    src/YubiKeyOtpSearchModel.h \
     src/YubiKeySettings.h \
     src/YubiKeyToken.h \
     src/YubiKeyTypes.h \
@@ -101,6 +102,7 @@ SOURCES += \
     src/YubiKeyOpTracker.cpp \
     src/YubiKeyOtp.cpp \
     src/YubiKeyOtpListModel.cpp \
+    src/YubiKeyOtpSearchModel.cpp \
     src/YubiKeySettings.cpp \
     src/YubiKeyToken.cpp \
     src/YubiKeyUtil.cpp

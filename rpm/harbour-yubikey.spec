@@ -6,7 +6,7 @@ License:        BSD
 URL:            https://github.com/monich/harbour-yubikey
 Source0:        %{name}-%{version}.tar.gz
 
-Requires:       sailfishsilica-qt5
+Requires:       sailfishsilica-qt5 >= 1.1.7
 Requires:       qt5-qtsvg-plugin-imageformat-svg
 Requires:       qt5-qtfeedback
 

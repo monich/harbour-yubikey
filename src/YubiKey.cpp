@@ -402,12 +402,6 @@ YubiKey::Private::updateTotpTimer()
     const qint64 thisPeriod = secsSinceEpoch / TOTP_PERIOD_SEC;
     const int lastTotpTimeLeft = iTotpTimeLeft;
 
-    if (iCurrentPeriod != thisPeriod) {
-        iCurrentPeriod = thisPeriod;
-        HDEBUG("TOTP period" << iCurrentPeriod);
-        queueSignal(SignalTotpPeriodChanged);
-    }
-
     if (iLastReceivedPeriod == thisPeriod) {
         const qint64 endOfThisPeriod = (thisPeriod + 1) * TOTP_PERIOD_SEC;
         const qint64 nextSecond = (secsSinceEpoch + 1) * 1000;
@@ -441,6 +435,12 @@ YubiKey::Private::updateTotpTimer()
     if (lastTotpTimeLeft != iTotpTimeLeft) {
         HDEBUG(iTotpTimeLeft << "sec left");
         queueSignal(SignalTotpTimeLeftChanged);
+    }
+
+    if (iCurrentPeriod != thisPeriod) {
+        iCurrentPeriod = thisPeriod;
+        HDEBUG("TOTP period" << iCurrentPeriod);
+        queueSignal(SignalTotpPeriodChanged);
     }
 }
 

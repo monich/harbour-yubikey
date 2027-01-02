@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Slava Monich <slava@monich.com>
+ * Copyright (C) 2026-2027 Slava Monich <slava@monich.com>
  *
  * You may use this file under the terms of the BSD license as follows:
  *
@@ -100,12 +100,6 @@ public:
     typedef QList<YubiKeyOtp> OtpList;
     typedef QListIterator<YubiKeyOtp> OtpListIterator;
     typedef QMutableListIterator<YubiKeyOtp> OtpMutableListIterator;
-    struct OtpListData : public YubiKeyOp::OpData
-    {   // Pass the LIST output to the CALCULATE_ALL completion slot
-        const OtpList iOtpList;
-        OtpListData(const OtpList& aList) : iOtpList(aList) {}
-        ~OtpListData() Q_DECL_OVERRIDE {}
-    };
     struct StringData : public YubiKeyOp::OpData
     {
         const QString iString;
@@ -118,6 +112,22 @@ public:
         BytesData(const QByteArray& aBytes) : iBytes(aBytes) {}
         ~BytesData() Q_DECL_OVERRIDE {}
     };
+    struct CalculateData : public YubiKeyOp::OpData
+    {
+        const QByteArray iName; // UTF-8
+        const qint64 iPeriod;
+        CalculateData(const QByteArray& aName, qint64 aPeriod) :
+            iName(aName), iPeriod(aPeriod) {}
+        ~CalculateData() Q_DECL_OVERRIDE {}
+    };
+    struct CalculateAllData : public YubiKeyOp::OpData
+    {
+        const OtpList iOtpList;
+        const qint64 iPeriod;
+        CalculateAllData(const OtpList& aList, qint64 aPeriod) :
+            iOtpList(aList), iPeriod(aPeriod)  {}
+        ~CalculateAllData() Q_DECL_OVERRIDE {}
+    };
 
     enum {
         MinKeySize = 14
@@ -127,7 +137,7 @@ public:
 
     static YubiKeyTokenType toAuthType(uchar);
     static YubiKeyAlgorithm toAuthAlgorithm(uchar);
-    static qint64 currentPeriod();
+    static qint64 currentPeriod(qint64* msecsSinceEpoch = Q_NULLPTR);
 
     void setIo(YubiKeyIo*);
     void updateTransport();
@@ -139,7 +149,7 @@ public:
     void updateTotpTimer();
     void listAndCalculateAll();
     void calculateAll(OtpList);
-    YubiKeyOtp updateOtpResponseFull(const YubiKeyOtp&, const GUtilData*);
+    YubiKeyOtp updateOtpResponseFull(const YubiKeyOtp&, const GUtilData*, qint64);
     YubiKeyOp* reset();
     YubiKeyOp* putToken(const YubiKeyToken&, YubiKeyOp::OpData* aData = Q_NULLPTR);
 
@@ -149,7 +159,7 @@ public Q_SLOTS:
     void onCalculateAllFinished(uint, const QByteArray&);
     void onSetCodeFinished(uint, const QByteArray&);
     void onResetFinished(uint, const QByteArray&);
-    void onRefreshFinished(uint, const QByteArray&);
+    void onCalculateFinished(uint, const QByteArray&);
     void onPasswordUpdateFinished();
     void onYubiKeyConnected();
     void onYubiKeyIdChanged();
@@ -167,7 +177,6 @@ public:
     bool iHaveTotpCodes;
     bool iHaveBeenReset;
     int iTotpTimeLeft;              // seconds
-    qint64 iLastRequestedPeriod;    // seconds / TOTP_PERIOD_SEC
     qint64 iLastReceivedPeriod;
     qint64 iCurrentPeriod;
     QTimer iTotpTimer;
@@ -195,7 +204,6 @@ YubiKey::Private::Private(
     iHaveTotpCodes(false),
     iHaveBeenReset(false),
     iTotpTimeLeft(0),
-    iLastRequestedPeriod(0),
     iLastReceivedPeriod(0),
     iCurrentPeriod(0)
 {
@@ -251,7 +259,8 @@ YubiKey::Private::toAuthAlgorithm(
 /* static */
 inline
 qint64
-YubiKey::Private::currentPeriod()
+YubiKey::Private::currentPeriod(
+    qint64* aMsecsSinceEpoch)
 {
 #if HARBOUR_DEBUG
     // Seconds since epoch. Could be produced with e.g.
@@ -262,11 +271,19 @@ YubiKey::Private::currentPeriod()
         qint64 secsSinceEpoch = QString::fromLatin1(value).toLongLong(&ok);
 
         if (ok) {
+            if (aMsecsSinceEpoch) {
+                *aMsecsSinceEpoch = secsSinceEpoch * 1000;
+            }
             return secsSinceEpoch / TOTP_PERIOD_SEC;
         }
     }
 #endif
-    return QDateTime::currentMSecsSinceEpoch() / (TOTP_PERIOD_SEC * 1000);
+    const qint64 msecsSinceEpoch = QDateTime::currentMSecsSinceEpoch();
+
+    if (aMsecsSinceEpoch) {
+        *aMsecsSinceEpoch = msecsSinceEpoch;
+    }
+    return msecsSinceEpoch / (TOTP_PERIOD_SEC * 1000);
 }
 
 inline
@@ -397,9 +414,9 @@ YubiKey::Private::onTotpTimer()
 void
 YubiKey::Private::updateTotpTimer()
 {
-    const qint64 msecsSinceEpoch = QDateTime::currentMSecsSinceEpoch();
+    qint64 msecsSinceEpoch;
+    const qint64 thisPeriod = Private::currentPeriod(&msecsSinceEpoch);
     const qint64 secsSinceEpoch = msecsSinceEpoch / 1000;
-    const qint64 thisPeriod = secsSinceEpoch / TOTP_PERIOD_SEC;
     const int lastTotpTimeLeft = iTotpTimeLeft;
 
     if (iLastReceivedPeriod == thisPeriod) {
@@ -515,7 +532,8 @@ YubiKey::Private::setOtpList(
 YubiKeyOtp
 YubiKey::Private::updateOtpResponseFull(
     const YubiKeyOtp& aOtp,
-    const GUtilData* aData)
+    const GUtilData* aData,
+    qint64 aPeriod)
 {
     GUtilData data = *aData;
     YubiKeyOtp otp(aOtp);
@@ -538,7 +556,7 @@ YubiKey::Private::updateOtpResponseFull(
         gsize off = qMin(gsize(data.bytes[data.size - 1] & 0x0f), data.size - 4);
         otp.iMiniHash = qFromBigEndian(*(quint32*)(data.bytes + off)) & 0x7fffffff;
         if (otp.iType == YubiKeyTokenType_TOTP) {
-            otp.iTotpPeriod = iLastReceivedPeriod;
+            otp.iTotpPeriod = aPeriod;
         }
     }
 
@@ -638,7 +656,8 @@ void
 YubiKey::Private::calculateAll(
     OtpList aOtpList)
 {
-    const quint64 challenge = qToBigEndian(iLastRequestedPeriod = currentPeriod());
+    const qint64 period = currentPeriod();
+    const quint64 challenge = qToBigEndian(period);
 
     // Calculate All Data
     //
@@ -653,7 +672,7 @@ YubiKey::Private::calculateAll(
     apdu.appendTLV(TLV_TAG_CHALLENGE, sizeof(challenge), &challenge);
 
     YubiKeyOp* calculateAllOp = iOpQueue.queue(apdu, YubiKeyOpQueue::Replace,
-        new OtpListData(aOtpList));
+        new CalculateAllData(aOtpList, period));
     if (calculateAllOp) {
         passwordUpdateStarted();
         connect(calculateAllOp,
@@ -727,8 +746,6 @@ YubiKey::Private::onCalculateAllFinished(
     const QByteArray& aData)
 {
     if (aResult == RC_OK) {
-        iLastReceivedPeriod = iLastRequestedPeriod;
-
         // Calculate All Response Syntax
         //
         // For HOTP the response tag is 0x77 (No response). For credentials
@@ -746,11 +763,14 @@ YubiKey::Private::onCalculateAllFinished(
         // | Digits          | Number of digits in the OATH code            |
         // | Response data   | Response                                     |
         // +-----------------+----------------------------------------------+
-        OtpList list(senderOpData<OtpListData>()->iOtpList);
+        const CalculateAllData* opData = senderOpData<CalculateAllData>();
+        OtpList list(opData->iOtpList);
         YubiKeyOtp* otp = Q_NULLPTR;
         uchar tag;
         GUtilRange resp;
         GUtilData data;
+
+        iLastReceivedPeriod = opData->iPeriod;
 
         YubiKeyUtil::initRange(resp, aData);
         while ((tag = YubiKeyUtil::readTLV(&resp, &data)) != 0) {
@@ -796,7 +816,8 @@ YubiKey::Private::onCalculateAllFinished(
             case Private::TLV_TAG_NO_RESPONSE:
             case Private::TLV_TAG_RESPONSE_FULL:
                 if (otp && data.size > 0) {
-                    const YubiKeyOtp newOtp = updateOtpResponseFull(*otp, &data);
+                    const YubiKeyOtp newOtp(updateOtpResponseFull(*otp,
+                        &data, iLastReceivedPeriod));
 
                     if (*otp != newOtp) {
                         *otp = newOtp;
@@ -866,7 +887,7 @@ YubiKey::Private::onResetFinished(
 }
 
 void
-YubiKey::Private::onRefreshFinished(
+YubiKey::Private::onCalculateFinished(
     uint aResult,
     const QByteArray& aData)
 {
@@ -878,18 +899,27 @@ YubiKey::Private::onRefreshFinished(
         if (YubiKeyUtil::readTLV(&resp, &data) == TLV_TAG_RESPONSE_FULL) {
             HDEBUG("Response:" << qPrintable(YubiKeyUtil::toHex(&data)));
             if (data.size > 4) {
-                const QByteArray name(senderOpData<BytesData>()->iBytes);
+                const CalculateData* opData = senderOpData<CalculateData>();
+                const QByteArray name(opData->iName);
+                const qint64 period = opData->iPeriod;
                 const int n = iOtpList.count();
 
                 for (int row = 0; row < n; row++) {
                     const YubiKeyOtp& otp = iOtpList[row];
 
                     if (otp.iName == name) {
-                        const YubiKeyOtp newOtp(updateOtpResponseFull(otp, &data));
+                        const YubiKeyOtp newOtp(updateOtpResponseFull(otp,
+                            &data, period));
 
                         if (otp != newOtp) {
                             iOtpList[row] = newOtp;
                             queueSignal(SignalOtpListChanged);
+                        }
+
+                        if (iCurrentPeriod < period) {
+                            iCurrentPeriod = period;
+                            HDEBUG("TOTP period" << iCurrentPeriod);
+                            queueSignal(SignalTotpPeriodChanged);
                         }
                         break;
                     }
@@ -1099,18 +1129,19 @@ YubiKey::refreshToken(
     // | Challenge length | Length of challenge |
     // | Challenge data   | Challenge           |
     // +------------------+---------------------+
-    const quint64 challenge = qToBigEndian(Private::currentPeriod());
+    const qint64 period = Private::currentPeriod();
+    const quint64 challenge = qToBigEndian(period);
     YubiKeyIo::APDU apdu("CALCULATE", 0x00, 0xa2);
 
     apdu.appendTLV(Private::TLV_TAG_NAME, aName);
     apdu.appendTLV(Private::TLV_TAG_CHALLENGE, sizeof(challenge), &challenge);
 
     YubiKeyOp* op = iPrivate->iOpQueue.queue(apdu, YubiKeyOpQueue::KeySpecific,
-        YubiKeyOpQueue::HighPriority, new Private::BytesData(aName));
+        YubiKeyOpQueue::HighPriority, new Private::CalculateData(aName, period));
 
     // No need to re-read all tokens after calculating the specific one
     iPrivate->connect(op, SIGNAL(opFinished(uint,QByteArray)),
-        SLOT(onRefreshFinished(uint,QByteArray)));
+        SLOT(onCalculateFinished(uint,QByteArray)));
 
     iPrivate->listAndCalculateAll();
     return op;

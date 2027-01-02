@@ -601,6 +601,7 @@ Page {
                             }
 
                             onTextChanged: {
+                                focusOutBehavior = FocusBehavior.KeepFocus
                                 otpFilterModel.setFilterFixedString(text) // may steal the focus
                                 requestFocusTimer.start()
                             }
@@ -612,7 +613,15 @@ Page {
                                 onTriggered: {
                                     searchField.focus = true
                                     searchField.forceActiveFocus()
+                                    keepFocusTimer.start()
                                 }
+                            }
+
+                            Timer {
+                                id: keepFocusTimer
+
+                                interval: 100
+                                onTriggered: searchField.focusOutBehavior = FocusBehavior.ClearPageFocus
                             }
                         }
 
